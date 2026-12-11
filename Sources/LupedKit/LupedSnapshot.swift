@@ -36,8 +36,11 @@ public struct LupedSnapshot {
     /// Whether the host uses the fast, medium or slow chosen for carbs; when
     /// false (Trio), Luped Remote doesn't ask for it.
     public var usesCarbAbsorption: Bool
+    /// When the host's alert mute ends; `nil` when alerts aren't muted. Sent to
+    /// Luped Remote only, so its menu can offer End mute.
+    public var alertsMutedUntil: Date?
 
-    public init(readings: [LupedReading], storedSampleCount: Int, unit: LupedUnit, hostAlertState: Int = 0, hostAlertReason: String? = nil, alertEvent: Int = 0, loopStatus: LupedLoopStatus? = nil, therapy: LupedTherapy? = nil, overridePresets: [LupedPreset]? = nil, tempTargetPresets: [LupedPreset]? = nil, usesCarbAbsorption: Bool = true) {
+    public init(readings: [LupedReading], storedSampleCount: Int, unit: LupedUnit, hostAlertState: Int = 0, hostAlertReason: String? = nil, alertEvent: Int = 0, loopStatus: LupedLoopStatus? = nil, therapy: LupedTherapy? = nil, overridePresets: [LupedPreset]? = nil, tempTargetPresets: [LupedPreset]? = nil, usesCarbAbsorption: Bool = true, alertsMutedUntil: Date? = nil) {
         self.readings = readings
         self.storedSampleCount = storedSampleCount
         self.unit = unit
@@ -49,6 +52,7 @@ public struct LupedSnapshot {
         self.overridePresets = overridePresets
         self.tempTargetPresets = tempTargetPresets
         self.usesCarbAbsorption = usesCarbAbsorption
+        self.alertsMutedUntil = alertsMutedUntil
     }
 }
 

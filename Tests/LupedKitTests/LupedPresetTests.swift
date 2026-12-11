@@ -62,7 +62,7 @@ final class LupedPresetTests: XCTestCase {
         let watchface = try fields(LupedPayload(readings: readings, unit: .milligramsPerDeciliter, fullScreen: false, hostName: "Loop"))
         XCTAssertEqual(watchface.count, 16, "no presets in DATA; Luped Remote asks for them")
         let remote = try fields(LupedPayload(readings: readings, unit: .milligramsPerDeciliter, fullScreen: false, hostName: "Loop", remote: true))
-        XCTAssertEqual(remote.count, 17, "Luped Remote also gets whether to ask for carb absorption")
+        XCTAssertEqual(remote.count, 18, "Luped Remote also gets whether to ask for carb absorption and when the mute ends")
     }
 
     // MARK: - Carb absorption
@@ -77,13 +77,21 @@ final class LupedPresetTests: XCTestCase {
     /// Index 16 stays at 16 when the host's name is unknown.
     func testCarbAbsorptionKeepsItsIndexWithoutAHostName() throws {
         let values = try fields(LupedPayload(readings: readings, unit: .milligramsPerDeciliter, fullScreen: false, remote: true, usesCarbAbsorption: false))
-        XCTAssertEqual(values.count, 17)
+        XCTAssertEqual(values.count, 18)
         XCTAssertTrue(values[15] is NSNull)
         XCTAssertEqual(values[16] as? Int, 0)
     }
 
+    func testRemoteIsToldWhenTheHostsAlertMuteEnds() throws {
+        let end = Date(timeIntervalSince1970: 1_800_000_000)
+        let muted = try fields(LupedPayload(readings: readings, unit: .milligramsPerDeciliter, fullScreen: false, hostName: "Trio", remote: true, alertsMutedUntil: end))
+        XCTAssertEqual((muted[17] as? NSNumber)?.int64Value, 1_800_000_000_000)
+        let unmuted = try fields(LupedPayload(readings: readings, unit: .milligramsPerDeciliter, fullScreen: false, hostName: "Trio", remote: true))
+        XCTAssertEqual(unmuted[17] as? Int, 0)
+    }
+
     func testWatchfaceGetsNoCarbAbsorptionField() throws {
-        let values = try fields(LupedPayload(readings: readings, unit: .milligramsPerDeciliter, fullScreen: false, hostName: "Trio", usesCarbAbsorption: false))
+        let values = try fields(LupedPayload(readings: readings, unit: .milligramsPerDeciliter, fullScreen: false, hostName: "Trio", usesCarbAbsorption: false, alertsMutedUntil: Date(timeIntervalSinceNow: 600)))
         XCTAssertEqual(values.count, 16)
     }
 

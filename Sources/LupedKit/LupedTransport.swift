@@ -547,7 +547,7 @@ public final class LupedTransport: PebbleTransportDelegate {
                 ? (snapshot.alertEvent, settings.soundsAlarm(hostAlertState: snapshot.hostAlertState))
                 : nil
         }
-        return LupedPayload(readings: snapshot.readings, unit: snapshot.unit, fullScreen: shown.fullScreen, hostAlertState: snapshot.hostAlertState, hostAlertReason: snapshot.hostAlertReason, alertEvent: snapshot.alertEvent, alertSound: alertSoundDecision?.sounded, loopStatus: shown.loopStatusToSend(snapshot.loopStatus), statusLine: LupedPayload.statusLine(shown.shownStatusLine, therapy: snapshot.therapy, unit: snapshot.unit), hostName: hostName, settings: shown, remote: app == .remote, usesCarbAbsorption: snapshot.usesCarbAbsorption)
+        return LupedPayload(readings: snapshot.readings, unit: snapshot.unit, fullScreen: shown.fullScreen, hostAlertState: snapshot.hostAlertState, hostAlertReason: snapshot.hostAlertReason, alertEvent: snapshot.alertEvent, alertSound: alertSoundDecision?.sounded, loopStatus: shown.loopStatusToSend(snapshot.loopStatus), statusLine: LupedPayload.statusLine(shown.shownStatusLine, therapy: snapshot.therapy, unit: snapshot.unit), hostName: hostName, settings: shown, remote: app == .remote, usesCarbAbsorption: snapshot.usesCarbAbsorption, alertsMutedUntil: snapshot.alertsMutedUntil)
     }
 
     /// Sends now, or after a short wait so a reading and the loop result that
