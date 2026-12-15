@@ -17,9 +17,10 @@ private enum PPoGATT {
     static let typeResetRequest: UInt8 = 2
     static let typeResetComplete: UInt8 = 3
 
-    /// Version 0 uses a fixed four-packet window in both directions and needs no
-    /// window negotiation; it is ample for one small message at a time.
-    static let version: UInt8 = 0
+    /// Current PebbleOS speaks version 1 only; 4.47.x speaks 0 and 1. Version 1
+    /// exchanges windows in the reset complete. Four packets are ample for one
+    /// small message at a time.
+    static let version: UInt8 = 1
     static let windowSize = 4
     static let sequenceModulus: UInt8 = 32
     static let ackTimeout: TimeInterval = 5
@@ -179,6 +180,7 @@ public final class PebbleTransport: NSObject, @preconcurrency CBPeripheralManage
     private var inflightPackets: [(sequence: UInt8, packet: Data)] = []
     private var outboundChunks: [Data] = []
     private var pendingNotifications: [Data] = []
+    private(set) var sendWindow = PPoGATT.windowSize
     private var retransmissions = 0
     private var packetAckTimeout: Task<Void, Never>?
     private var inboundFrames = Data()
@@ -358,14 +360,32 @@ public final class PebbleTransport: NSObject, @preconcurrency CBPeripheralManage
 
     // MARK: - GATT service
 
+    /// `[min version][max version][app UUID x16][session type]`. Session type 0:
+    /// the watch makes an app session for any UUID but the system one.
+    nonisolated static func metaValue(appUUID: UUID) -> Data {
+        var meta = Data([PPoGATT.version, PPoGATT.version])
+        meta.append(appUUID.bytes)
+        meta.append(0)
+        return meta
+    }
+
+    /// Reset complete payload: our receive and transmit windows.
+    nonisolated static let windowPayload = [UInt8(PPoGATT.windowSize), UInt8(PPoGATT.windowSize)]
+
+    /// The packets we may send before an ACK: our window, capped by the watch's
+    /// receive window, the first payload byte of its reset complete. Without
+    /// one the watch itself falls back to four.
+    nonisolated static func window(resetComplete packet: [UInt8]) -> Int {
+        guard packet.count >= 3 else { return PPoGATT.windowSize }
+        return min(PPoGATT.windowSize, max(Int(packet[1]), 1))
+    }
+
     private func publishService(on manager: CBPeripheralManager) {
         guard isEnabled, !isServicePublished else {
             return
         }
 
-        var meta = Data([PPoGATT.version, PPoGATT.version])
-        meta.append(appUUID.bytes)
-        meta.append(0) // Session type inferred from the app UUID: an app session.
+        let meta = Self.metaValue(appUUID: appUUID)
 
         // Encryption required: the watch bonds with LE Secure Connections and only
         // opens PPoGATT once the link is encrypted, so this costs a bonded watch
@@ -516,15 +536,16 @@ public final class PebbleTransport: NSObject, @preconcurrency CBPeripheralManage
             record(.fromWatch, "Watch requested PPoGATT reset")
             resetSessionState()
             sessionState = .resetting(selfInitiated: false)
-            sendPacket(type: PPoGATT.typeResetComplete, sequence: 0)
+            sendPacket(type: PPoGATT.typeResetComplete, sequence: 0, payload: Self.windowPayload)
         case PPoGATT.typeResetComplete:
             guard case .resetting(let selfInitiated) = sessionState else {
                 record(.info, "Ignoring unexpected PPoGATT reset complete")
                 return
             }
             if selfInitiated {
-                sendPacket(type: PPoGATT.typeResetComplete, sequence: 0)
+                sendPacket(type: PPoGATT.typeResetComplete, sequence: 0, payload: Self.windowPayload)
             }
+            sendWindow = Self.window(resetComplete: packet)
             sessionState = .open
             record(.info, "Connected (PPoGATT session open)")
             delegate?.pebbleTransportSessionDidOpen(self)
@@ -589,7 +610,7 @@ public final class PebbleTransport: NSObject, @preconcurrency CBPeripheralManage
     }
 
     private func pumpOutbound() {
-        while inflightPackets.count < PPoGATT.windowSize, !outboundChunks.isEmpty {
+        while inflightPackets.count < sendWindow, !outboundChunks.isEmpty {
             let sequence = nextOutboundSequence
             nextOutboundSequence = (sequence + 1) % PPoGATT.sequenceModulus
             var packet = Data([sequence << 3 | PPoGATT.typeData])
@@ -658,6 +679,7 @@ public final class PebbleTransport: NSObject, @preconcurrency CBPeripheralManage
         nextInboundSequence = 0
         lastSentAck = nil
         nextOutboundSequence = 0
+        sendWindow = PPoGATT.windowSize
         inflightPackets.removeAll()
         outboundChunks.removeAll()
         pendingNotifications.removeAll()
